@@ -1,0 +1,28 @@
+# Secrets — never commit real keys
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Node (optional frontend lab)
+node_modules/
+dist/
+.vite/
+
+# OS
+.DS_Store
+Thumbs.db
