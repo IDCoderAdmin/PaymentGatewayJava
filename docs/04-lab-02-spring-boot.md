@@ -1,28 +1,16 @@
-# Lab 2 — Spring Boot API that creates a PaymentIntent
+# Lab 2 — Spring Boot payment API
 
 ## Goal
 
-Expose `POST /payments/create` on `http://localhost:8080`. The API creates a Stripe PaymentIntent and returns JSON `{ "clientSecret": "..." }` for a frontend to consume.
+Expose `POST /payments/create` on port `8080`. The API returns `{ "clientSecret": "..." }`.
 
 ## Concept
 
-Lab 1 proved the SDK works. A real application wraps that call in an HTTP API:
+The browser asks your API to start a payment. Your API calls Stripe with the secret key and returns only the client secret.
 
-```text
-Client  POST /payments/create?amount=2000&currency=usd
-   → Spring Boot
-   → Stripe PaymentIntent.create
-   ← { clientSecret }
-```
+In a real shop, the server calculates the amount from the cart. Query parameters are fine for this lab.
 
-Design choices for this lab:
-
-- The **server** decides the amount in a production system (from the cart). Query parameters are acceptable only for this practice API.
-- Return **only** `clientSecret`, not the full PaymentIntent JSON. The session’s first draft returned `intent.toJson()`. Prefer the smaller payload so you do not leak extra fields.
-- Read the secret key from the environment (or `application.properties` that itself reads the environment). Never commit keys.
-- Enable automatic payment methods so Stripe can offer cards and other methods that fit the PaymentIntent. For a first card-only lab, `allow_redirects=never` keeps local testing simple.
-
-## Step 1 — Scaffold the project
+## Step 1 — Project
 
 ```powershell
 cd labs
@@ -52,7 +40,6 @@ Create `pom.xml`:
   <groupId>com.example</groupId>
   <artifactId>stripe-java-demo</artifactId>
   <version>1.0.0</version>
-  <packaging>jar</packaging>
 
   <properties>
     <java.version>17</java.version>
@@ -83,7 +70,7 @@ Create `pom.xml`:
 
 ## Step 2 — Configuration
 
-Create `src/main/resources/application.properties`:
+`src/main/resources/application.properties`:
 
 ```properties
 server.port=8080
@@ -91,9 +78,7 @@ stripe.secret-key=${STRIPE_SECRET_KEY:}
 stripe.webhook-secret=${STRIPE_WEBHOOK_SECRET:}
 ```
 
-The webhook secret is unused until Lab 3. Wiring it now avoids a second config change.
-
-Create `src/main/java/com/example/stripe/StripeApplication.java`:
+`src/main/java/com/example/stripe/StripeApplication.java`:
 
 ```java
 package com.example.stripe;
@@ -109,7 +94,7 @@ public class StripeApplication {
 }
 ```
 
-Create `src/main/java/com/example/stripe/StripeConfig.java`:
+`src/main/java/com/example/stripe/StripeConfig.java`:
 
 ```java
 package com.example.stripe;
@@ -128,19 +113,16 @@ public class StripeConfig {
     @PostConstruct
     public void init() {
         if (secretKey == null || secretKey.isBlank()) {
-            throw new IllegalStateException(
-                "stripe.secret-key is empty. Set STRIPE_SECRET_KEY.");
+            throw new IllegalStateException("Set STRIPE_SECRET_KEY.");
         }
         Stripe.apiKey = secretKey;
     }
 }
 ```
 
-Spring Boot 4 uses the `jakarta.*` namespace. If you deliberately stay on Spring Boot 3.x, change that import to `javax.annotation.PostConstruct`.
+## Step 3 — API
 
-## Step 3 — Response DTO and controller
-
-Create `src/main/java/com/example/stripe/CreatePaymentResponse.java`:
+`src/main/java/com/example/stripe/CreatePaymentResponse.java`:
 
 ```java
 package com.example.stripe;
@@ -158,7 +140,7 @@ public class CreatePaymentResponse {
 }
 ```
 
-Create `src/main/java/com/example/stripe/PaymentController.java`:
+`src/main/java/com/example/stripe/PaymentController.java`:
 
 ```java
 package com.example.stripe;
@@ -189,9 +171,6 @@ public class PaymentController {
         if (amount <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "amount must be > 0");
         }
-        if (currency == null || currency.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "currency is required");
-        }
 
         String logicalOrderId = (orderId == null || orderId.isBlank())
                 ? UUID.randomUUID().toString()
@@ -204,13 +183,9 @@ public class PaymentController {
                 .setAutomaticPaymentMethods(
                         PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                                 .setEnabled(true)
-                                .setAllowRedirects(
-                                        PaymentIntentCreateParams.AutomaticPaymentMethods
-                                                .AllowRedirects.NEVER)
                                 .build())
                 .build();
 
-        // Same orderId → same PaymentIntent if the client retries.
         RequestOptions options = RequestOptions.builder()
                 .setIdempotencyKey("create-intent-" + logicalOrderId)
                 .build();
@@ -221,11 +196,11 @@ public class PaymentController {
 }
 ```
 
-Idempotency is introduced here on purpose. Lab 6 studies it in depth. For now: pass the same `orderId` twice and you should get the same PaymentIntent back.
+The same `orderId` reuses the same PaymentIntent if the client retries.
 
-## Step 4 — CORS (needed in Lab 4)
+## Step 4 — CORS for Lab 4
 
-Create `src/main/java/com/example/stripe/WebConfig.java`:
+`src/main/java/com/example/stripe/WebConfig.java`:
 
 ```java
 package com.example.stripe;
@@ -239,70 +214,40 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins("http://localhost:5173", "http://localhost:5500", "http://127.0.0.1:5500")
-                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH")
-                .allowedHeaders("*")
-                .allowCredentials(true);
+                .allowedOrigins(
+                        "http://localhost:5173",
+                        "http://localhost:5500",
+                        "http://127.0.0.1:5500")
+                .allowedMethods("GET", "POST", "OPTIONS")
+                .allowedHeaders("*");
     }
 }
 ```
 
-`5173` is the Vite default. `5500` is a common static-file server port for the HTML client.
-
-## Step 5 — Run the API
+## Step 5 — Run
 
 ```powershell
-mvn clean spring-boot:run
+mvn spring-boot:run
 ```
 
-Leave this terminal open. In a second terminal:
+In another terminal:
 
 ```powershell
-curl.exe --location --request POST "http://localhost:8080/payments/create?amount=2000&currency=usd&orderId=order-1001"
-```
-
-PowerShell users can also run:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/payments/create?amount=2000&currency=usd&orderId=order-1001"
+curl.exe -X POST "http://localhost:8080/payments/create?amount=2000&currency=usd&orderId=order-1001"
 ```
 
 ## Expected result
 
 ```json
-{
-  "clientSecret": "pi_..._secret_..."
-}
+{ "clientSecret": "pi_..._secret_..." }
 ```
 
-Call the same URL again with `orderId=order-1001`. The `clientSecret` should match the first response.
-
-Call with `amount=0`. You should get HTTP 400.
-
-Dashboard: a `$20.00` incomplete PaymentIntent with metadata `orderId=order-1001`.
+The same `orderId` returns the same client secret. `amount=0` returns HTTP 400.
 
 ## Checkpoint
 
-- [ ] App fails fast if `STRIPE_SECRET_KEY` is missing
-- [ ] `POST /payments/create` returns `clientSecret`
-- [ ] Repeating the same `orderId` does not create a second intent
-- [ ] Invalid amount is rejected before calling Stripe
+- [ ] The app fails to start without `STRIPE_SECRET_KEY`
+- [ ] Create returns `clientSecret`
+- [ ] Retrying the same `orderId` does not create a second intent
 
-**Stretch:** accept JSON instead of query parameters:
-
-```json
-{ "amount": 2000, "currency": "usd", "orderId": "order-1001" }
-```
-
-That is closer to the “real-time implementation” controller in the session notes (`POST /create-payment-intent`).
-
-## Common mistakes
-
-| Symptom | Fix |
-| --- | --- |
-| Port 8080 already in use | Stop the other process or set `server.port` |
-| 404 on `/payments/create` | Controller package must be under `com.example.stripe` so component scan finds it |
-| CORS error later in Lab 4 | Origin must match exactly (`http://localhost:5173`) |
-| New intent on every retry | You omitted `orderId`, so the lab generated a random UUID |
-
-Next: [Lab 3 — Local webhooks](05-lab-03-webhooks.md)
+Next: [Lab 3 — Webhooks](05-lab-03-webhooks.md)

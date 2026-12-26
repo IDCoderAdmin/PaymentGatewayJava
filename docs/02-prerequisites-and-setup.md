@@ -1,158 +1,105 @@
-# 02 — Prerequisites and setup
-
-Complete this once. Later labs assume these tools work.
+# 02 — Setup
 
 ## Goal
 
-You can run Java 17+, Maven, the Stripe CLI, and you have **your own** Stripe test keys stored in environment variables.
+Java 17+, Maven, the Stripe CLI, and your own Stripe test keys are ready.
 
-## 1. Install Java 17 or later
+## 1. Java 17 or later
 
-Download a JDK from [Oracle](https://www.oracle.com/in/java/technologies/downloads/) or use a distribution such as Temurin.
-
-Verify:
+Install a JDK, then run:
 
 ```powershell
 java -version
 javac -version
 ```
 
-You should see version `17` or higher.
-
 Set `JAVA_HOME` if Maven cannot find the JDK.
 
-## 2. Install Maven (or Maven Daemon)
+## 2. Maven
 
-The session used **Maven Daemon** (`mvnd`). Standard Maven (`mvn`) is equivalent for this lab.
-
-- Maven: [https://maven.apache.org/download.cgi](https://maven.apache.org/download.cgi)
-- Maven Daemon: [https://maven.apache.org/tools/mvnd.html](https://maven.apache.org/tools/mvnd.html)
-
-Verify:
+Install [Maven](https://maven.apache.org/download.cgi). Maven Daemon (`mvnd`) also works.
 
 ```powershell
 mvn -version
-# or
-mvnd -version
 ```
 
-If you use `mvnd`, substitute it for `mvn` in every later command.
+## 3. Stripe test keys
 
-## 3. Create a Stripe account and switch to Test mode
-
-1. Sign up at [https://stripe.com](https://stripe.com).
-2. Open the [Dashboard](https://dashboard.stripe.com).
-3. Turn **Test mode** on (toggle in the Dashboard).
-4. Open **Developers → API keys**.
-
-Copy:
+1. Create an account at [https://stripe.com](https://stripe.com).
+2. Open the [Dashboard](https://dashboard.stripe.com) and turn **Test mode** on.
+3. Open **Developers → API keys**.
 
 | Key | Prefix | Used by |
 | --- | --- | --- |
-| Publishable key | `pk_test_` | Frontend (Lab 4) |
-| Secret key | `sk_test_` | Java backend (Labs 1–6) |
+| Publishable key | `pk_test_` | Browser |
+| Secret key | `sk_test_` | Java server |
 
-These keys talk to Stripe’s sandbox. No real money moves.
+## 4. Environment variables
 
-## 4. Store keys in environment variables
+Set these in every terminal that runs the lab.
 
-Do this in **every terminal** you use for the lab, or persist them in your user environment.
-
-**PowerShell (current session):**
+**PowerShell**
 
 ```powershell
 $env:STRIPE_SECRET_KEY = "sk_test_YOUR_KEY_HERE"
 $env:STRIPE_PUBLISHABLE_KEY = "pk_test_YOUR_KEY_HERE"
 ```
 
-**Windows cmd:**
+**Windows cmd**
 
 ```bat
 set STRIPE_SECRET_KEY=sk_test_YOUR_KEY_HERE
 set STRIPE_PUBLISHABLE_KEY=pk_test_YOUR_KEY_HERE
 ```
 
-**macOS / Linux:**
+**macOS / Linux**
 
 ```bash
 export STRIPE_SECRET_KEY=sk_test_YOUR_KEY_HERE
 export STRIPE_PUBLISHABLE_KEY=pk_test_YOUR_KEY_HERE
 ```
 
-Confirm the secret key is visible to the process (print only the prefix):
+You will set `STRIPE_WEBHOOK_SECRET` in Lab 3.
 
-```powershell
-$env:STRIPE_SECRET_KEY.Substring(0,8)
-```
+## 5. Stripe CLI
 
-Expected: `sk_test_`
-
-You will set `STRIPE_WEBHOOK_SECRET` in Lab 3, after the Stripe CLI prints it.
-
-## 5. Install the Stripe CLI
-
-Windows instructions: [Stripe CLI install](https://docs.stripe.com/stripe-cli/install?install-method=windows)
-
-Other OS: [https://docs.stripe.com/stripe-cli](https://docs.stripe.com/stripe-cli)
-
-Verify and log in:
+Install: [https://docs.stripe.com/stripe-cli](https://docs.stripe.com/stripe-cli)
 
 ```powershell
 stripe --version
 stripe login
 ```
 
-`stripe login` opens a browser and pairs the CLI with your Stripe account. Stay in test mode.
+Stay in test mode. You will run `stripe listen` in Lab 3.
 
-You do **not** need `stripe listen` until Lab 3.
+## 6. Optional Node.js
 
-## 6. Optional: Node.js (Lab 4 frontend)
+Lab 4 includes a single HTML page. If you prefer React, install Node.js 18+ from [https://nodejs.org](https://nodejs.org).
 
-If you will build the React client:
-
-- Node.js 18+ from [https://nodejs.org](https://nodejs.org)
-- Verify: `node -v` and `npm -v`
-
-Lab 4 also includes a single HTML file that needs no Node install.
-
-## 7. Create the labs folder
-
-From the repository root:
+## 7. Labs folder
 
 ```powershell
 mkdir labs
-cd labs
 ```
 
-## 8. Stripe test cards you will use
+## 8. Test cards
 
-Use these only in **test mode**. Any future expiry and any 3-digit CVC work unless a row says otherwise.
+Use these only in test mode. Any future expiry and any 3-digit CVC work.
 
-| Scenario | Card number | PaymentMethod id (CLI / server tests) |
+| Scenario | Card number | CLI PaymentMethod |
 | --- | --- | --- |
 | Success | `4242 4242 4242 4242` | `pm_card_visa` |
-| Generic decline | `4000 0000 0000 0002` | `pm_card_chargeDeclined` |
-| 3D Secure required | `4000 0025 0000 3155` | `pm_card_authenticationRequired` |
+| Decline | `4000 0000 0000 0002` | `pm_card_chargeDeclined` |
+| 3D Secure | `4000 0025 0000 3155` | `pm_card_authenticationRequired` |
 
-Official list: [https://docs.stripe.com/testing](https://docs.stripe.com/testing)
-
-Stripe recommends **PaymentMethod ids** in server-side test code, not raw card numbers.
+More cards: [https://docs.stripe.com/testing](https://docs.stripe.com/testing)
 
 ## Checkpoint
 
 - [ ] `java -version` shows 17+
-- [ ] `mvn -version` or `mvnd -version` works
+- [ ] `mvn -version` works
 - [ ] Dashboard is in Test mode
 - [ ] `STRIPE_SECRET_KEY` starts with `sk_test_`
 - [ ] `stripe login` succeeded
 
-## Common mistakes
-
-| Symptom | Likely cause |
-| --- | --- |
-| `java` not found | JDK not installed or not on `PATH` |
-| Maven uses Java 8/11 | `JAVA_HOME` points at an old JDK |
-| Stripe API “Invalid API Key” | Live key mixed with test, extra space, or key from another account |
-| CLI login fails | Browser blocked, or you are not signed into the same Stripe account |
-
-Next: [Lab 1 — Plain Java PaymentIntent](03-lab-01-plain-java.md)
+Next: [Lab 1 — Plain Java](03-lab-01-plain-java.md)
